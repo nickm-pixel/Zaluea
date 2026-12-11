@@ -296,3 +296,26 @@ form input:focus {
 .games {
     color: #FFF;
 }
+/* Custom proxy homepage */
+.home { color: #f5f5f5; background: #161616; }
+.home .bar { display:flex; align-items:center; justify-content:space-between; padding:0 24px; box-sizing:border-box; z-index:10; }
+.home .brand { font-size:25px; font-weight:600; }
+.home nav { display:flex; align-items:center; gap:22px; }
+.home nav a, .nav-button { color:#eee; background:none; border:0; font:inherit; cursor:pointer; }
+.home-main { flex:1; display:flex; align-items:center; justify-content:center; padding:90px 20px 40px; box-sizing:border-box; }
+.proxy-panel, .panel { width:min(720px, 100%); text-align:center; }
+.eyebrow { color:#a0a0a0; font-size:12px; letter-spacing:3px; font-weight:600; }
+.home h1 { color:#fff; font-size:clamp(38px, 7vw, 64px); margin:14px 0; }
+.muted { color:#aaa; font-size:17px; }
+.address-form { display:flex; gap:10px; margin:32px auto 0; width:min(680px, 100%); }
+.address-form input, #login-form input { flex:1; min-width:0; box-sizing:border-box; color:#fff; background:#242424; border:1px solid #555; border-radius:12px; padding:17px 18px; font-size:16px; outline:none; }
+.address-form input:focus, #login-form input:focus { border-color:#aaa; }
+.primary { border:0; border-radius:12px; padding:0 26px; background:#f2f2f2; color:#171717; font-size:16px; font-weight:600; cursor:pointer; }
+.primary:hover { background:#d4d4d4; }
+#login-form { display:flex; flex-direction:column; gap:12px; text-align:left; max-width:390px; margin:28px auto; }
+#login-form label { color:#ccc; font-size:14px; }
+#login-form .primary { min-height:48px; }
+.error { min-height:20px; color:#ff8b8b; }
+.notice { color:#999; font-size:13px; line-height:1.5; margin:24px auto; max-width:600px; }
+[hidden] { display:none !important; }
+@media (max-width:560px) { .home .bar { padding:0 14px; } .address-form { flex-direction:column; } .address-form .primary { min-height:48px; } }
