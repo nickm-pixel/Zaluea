@@ -21,7 +21,7 @@ For local HTTP testing only, you may set `COOKIE_SECURE=0`. For an actual deploy
 - Password-protected homepage.
 - Server-side HTTP/HTTPS page retrieval.
 - HTML navigation, forms, redirects, images, stylesheets, scripts, iframes, object embeds, SVG references, and CSS URL rewriting.
-- A small page-side bridge for rewriting dynamically requested URLs from `fetch`, `XMLHttpRequest`, and inserted resource elements.
+- A small page-side bridge for rewriting dynamically requested URLs from `fetch`, `XMLHttpRequest`, and inserted resource elements. Its DOM observer only writes changed attributes and avoids repeatedly rescanning nested inserted trees.
 - Text searches sent to DuckDuckGo's lightweight HTML results page.
 - Server-side cookie jars held per signed-in session.
 - Redirect limit, response/request size bounds, standard-port restriction, public-IP checks and DNS pinning intended to reduce SSRF risk.
