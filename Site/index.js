@@ -39,7 +39,7 @@ proxyForm?.addEventListener("submit", event => {
   let value = document.querySelector("#url-input").value.trim();
   if (!value) return;
   const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
-  const looksLikeAddress = hasScheme || (!/\s/.test(value) && /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/.*)?$/i.test(value));
+  const looksLikeAddress = hasScheme || (!/\s/.test(value) && /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#].*)?$/i.test(value));
   if (!looksLikeAddress) {
     value = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(value);
   } else if (!hasScheme) {
