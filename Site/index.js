@@ -1,25 +1,60 @@
-const form = document.querySelector('form');
-const input = document.querySelector('input');
+const loginForm = document.querySelector("#login-form");
+const proxyForm = document.querySelector("#proxy-form");
+const loginPanel = document.querySelector("#login-panel");
+const proxyPanel = document.querySelector("#proxy-panel");
+const loginError = document.querySelector("#login-error");
+const proxyError = document.querySelector("#proxy-error");
 
-form.addEventListener('submit', async event => {
-    event.preventDefault();
-    window.navigator.serviceWorker.register('./sw.js', {
-        scope: __uv$config.prefix
-    }).then(() => {
-        let url = input.value.trim();
-        if (!isUrl(url)) url = 'https://www.google.com/search?q=' + url;
-        else if (!(url.startsWith('https://') || url.startsWith('http://'))) url = 'http://' + url;
+async function refreshAuth() {
+  try {
+    const response = await fetch("/api/status", { credentials: "same-origin" });
+    const data = await response.json();
+    loginPanel.hidden = data.authenticated;
+    proxyPanel.hidden = !data.authenticated;
+  } catch {
+    loginError.textContent = "Could not connect to Zaluea.";
+  }
+}
 
-
-        window.location.href = __uv$config.prefix + __uv$config.encodeUrl(url);
-    });
+loginForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+  loginError.textContent = "";
+  const response = await fetch("/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(new FormData(loginForm)),
+    credentials: "same-origin"
+  });
+  if (!response.ok) {
+    loginError.textContent = await response.text();
+    return;
+  }
+  loginForm.reset();
+  await refreshAuth();
 });
 
-function isUrl(val = ''){
-    if (/^http(s?):\/\//.test(val) || val.includes('.') && val.substr(0, 1) !== ' ') return true;
-    return false;
-};
+proxyForm?.addEventListener("submit", event => {
+  event.preventDefault();
+  proxyError.textContent = "";
+  let value = document.querySelector("#url-input").value.trim();
+  if (!value) return;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) {
+    value = value.includes(".") ? "https://" + value : "https://www.google.com/search?q=" + encodeURIComponent(value);
+  }
+  let parsed;
+  try { parsed = new URL(value); }
+  catch { proxyError.textContent = "Enter a valid web address or search term."; return; }
+  if (!["http:", "https:"].includes(parsed.protocol)) {
+    proxyError.textContent = "Only HTTP and HTTPS addresses are supported.";
+    return;
+  }
+  const token = btoa(unescape(encodeURIComponent(parsed.href))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  window.location.href = "/view/" + token;
+});
 
-function quickLink(url1) {
-    window.location.href = __uv$config.prefix + url1;
-}
+document.querySelector("#logout-button")?.addEventListener("click", async () => {
+  await fetch("/logout", { method: "POST", credentials: "same-origin" });
+  await refreshAuth();
+});
+
+refreshAuth();
