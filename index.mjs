@@ -156,7 +156,8 @@ async function fetchOne(url, method, headers, body, jar) {
   const validated = await validatePublicUrl(url);
   const parsed = validated.url;
   const dispatcher = pinnedDispatcher(parsed, validated.records);
-  const cookie = await jar.getCookieString(parsed.href);
+  try {
+    const cookie = await jar.getCookieString(parsed.href);
     const requestHeaders = new Headers();
     for (const [key, value] of Object.entries(headers)) {
       if (!["host", "connection", "cookie", "content-length", "accept-encoding", "origin", "referer"].includes(key.toLowerCase())) {
@@ -173,11 +174,15 @@ async function fetchOne(url, method, headers, body, jar) {
       signal: AbortSignal.timeout(20000),
       dispatcher
     });
-  const setCookies = response.headers.getSetCookie?.() || [];
-  for (const cookieString of setCookies) {
-    try { await jar.setCookie(cookieString, parsed.href, { ignoreError: true }); } catch {}
+    const setCookies = response.headers.getSetCookie?.() || [];
+    for (const cookieString of setCookies) {
+      try { await jar.setCookie(cookieString, parsed.href, { ignoreError: true }); } catch {}
+    }
+    return { response, finalUrl: parsed.href, dispatcher };
+  } catch (error) {
+    try { await dispatcher.close(); } catch {}
+    throw error;
   }
-  return { response, finalUrl: parsed.href, dispatcher };
 }
 
 async function fetchWithRedirects(startUrl, method, headers, body, jar) {
@@ -294,17 +299,24 @@ function isCss(contentType = "") { return /text\/css/i.test(contentType); }
 
 async function readLimitedBody(stream, limit) {
   if (!stream) return Buffer.alloc(0);
+  const reader = stream.getReader();
   const chunks = [];
   let total = 0;
-  for await (const chunk of stream) {
-    total += chunk.length;
-    if (total > limit) {
-      await stream.cancel?.();
-      throw new Error("The destination response is too large for this preview.");
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel();
+        throw new Error("The destination response is too large for this preview.");
+      }
+      chunks.push(Buffer.from(value));
     }
-    chunks.push(Buffer.from(chunk));
+    return Buffer.concat(chunks, total);
+  } finally {
+    reader.releaseLock();
   }
-  return Buffer.concat(chunks, total);
 }
 
 async function handleProxy(req, res, kind) {
