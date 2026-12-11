@@ -48,7 +48,7 @@ function parseCookieHeader(header = "") {
   const out = {};
   for (const part of header.split(";")) {
     const i = part.indexOf("=");
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
   }
   return out;
 }
@@ -196,19 +196,20 @@ async function fetchWithRedirects(startUrl, method, headers, body, jar) {
     const location = response.headers.get("location");
     if (!location) return result;
     if (i === MAX_REDIRECTS) {
-      await response.body?.cancel();
-      await result.dispatcher.close();
+      try { await response.body?.cancel(); } catch {}
+      try { await result.dispatcher.close(); } catch {}
       throw new Error("Too many redirects.");
     }
-    const nextUrl = new URL(location, result.finalUrl).href;
+    let nextUrl;
     try {
+      nextUrl = new URL(location, result.finalUrl).href;
       await validatePublicUrl(nextUrl);
     } catch (error) {
-      await response.body?.cancel();
-      await result.dispatcher.close();
+      try { await response.body?.cancel(); } catch {}
+      try { await result.dispatcher.close(); } catch {}
       throw error;
     }
-    await response.body?.cancel();
+    try { await response.body?.cancel(); } catch {}
     await result.dispatcher.close();
     if (response.status === 303 || ((response.status === 301 || response.status === 302) && currentMethod === "POST")) {
       currentMethod = "GET";
