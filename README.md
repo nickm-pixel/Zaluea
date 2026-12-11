@@ -29,7 +29,7 @@ For local HTTP testing only, you may set `COOKIE_SECURE=0`. For an actual deploy
 
 This is an experimental personal project, not a production-grade general-purpose proxy. It does not fully rewrite arbitrary JavaScript APIs, dynamic imports, WebSockets, service workers, complex single-page applications, or every authentication flow. Some websites will not work. This first version buffers responses and is not suitable for large downloads or streaming video.
 
-The server terminates the browser-to-proxy connection and fetches the destination itself. Therefore, the server can technically see proxied page contents and submitted form data. It does not intentionally log form bodies or upstream cookies, but the server operator still has technical access to data in memory. Use only accounts and destinations you trust.
+The server terminates the browser-to-proxy connection and fetches the destination itself. Therefore, the server can technically see proxied page contents and submitted form data. It does not intentionally log form bodies or upstream cookies, but the server operator still has technical access to data in memory. In addition, proxied pages currently execute on the same origin as the Zaluea viewer; scripts from a proxied page may inspect form fields (including passwords) and interact with same-origin viewer routes. This makes the MVP unsuitable for sensitive account logins until a separate, isolated viewer origin is implemented and tested.
 
 ## Security
 
