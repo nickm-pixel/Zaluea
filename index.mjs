@@ -156,8 +156,7 @@ async function fetchOne(url, method, headers, body, jar) {
   const validated = await validatePublicUrl(url);
   const parsed = validated.url;
   const dispatcher = pinnedDispatcher(parsed, validated.records);
-  try {
-    const cookie = await jar.getCookieString(parsed.href);
+  const cookie = await jar.getCookieString(parsed.href);
     const requestHeaders = new Headers();
     for (const [key, value] of Object.entries(headers)) {
       if (!["host", "connection", "cookie", "content-length", "accept-encoding", "origin", "referer"].includes(key.toLowerCase())) {
@@ -174,14 +173,11 @@ async function fetchOne(url, method, headers, body, jar) {
       signal: AbortSignal.timeout(20000),
       dispatcher
     });
-    const setCookies = response.headers.getSetCookie?.() || [];
-    for (const cookieString of setCookies) {
-      try { await jar.setCookie(cookieString, parsed.href, { ignoreError: true }); } catch {}
-    }
-    return { response, finalUrl: parsed.href };
-  } finally {
-    await dispatcher.close();
+  const setCookies = response.headers.getSetCookie?.() || [];
+  for (const cookieString of setCookies) {
+    try { await jar.setCookie(cookieString, parsed.href, { ignoreError: true }); } catch {}
   }
+  return { response, finalUrl: parsed.href, dispatcher };
 }
 
 async function fetchWithRedirects(startUrl, method, headers, body, jar) {
@@ -194,9 +190,21 @@ async function fetchWithRedirects(startUrl, method, headers, body, jar) {
     if (![301, 302, 303, 307, 308].includes(response.status)) return result;
     const location = response.headers.get("location");
     if (!location) return result;
-    if (i === MAX_REDIRECTS) throw new Error("Too many redirects.");
+    if (i === MAX_REDIRECTS) {
+      await response.body?.cancel();
+      await result.dispatcher.close();
+      throw new Error("Too many redirects.");
+    }
     const nextUrl = new URL(location, result.finalUrl).href;
-    await validatePublicUrl(nextUrl);
+    try {
+      await validatePublicUrl(nextUrl);
+    } catch (error) {
+      await response.body?.cancel();
+      await result.dispatcher.close();
+      throw error;
+    }
+    await response.body?.cancel();
+    await result.dispatcher.close();
     if (response.status === 303 || ((response.status === 301 || response.status === 302) && currentMethod === "POST")) {
       currentMethod = "GET";
       currentBody = undefined;
@@ -284,6 +292,21 @@ function rewriteHtml(html, baseUrl) {
 function isHtml(contentType = "") { return /text\/html|application\/xhtml\+xml/i.test(contentType); }
 function isCss(contentType = "") { return /text\/css/i.test(contentType); }
 
+async function readLimitedBody(stream, limit) {
+  if (!stream) return Buffer.alloc(0);
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of stream) {
+    total += chunk.length;
+    if (total > limit) {
+      await stream.cancel?.();
+      throw new Error("The destination response is too large for this preview.");
+    }
+    chunks.push(Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks, total);
+}
+
 async function handleProxy(req, res, kind) {
   let target;
   try { target = decodeTarget(req.params.token); }
@@ -302,16 +325,16 @@ async function handleProxy(req, res, kind) {
   const jar = sessionJars.get(req.zalueaSession.sid) || new CookieJar();
   sessionJars.set(req.zalueaSession.sid, jar);
 
+  let result;
   try {
-    const result = await fetchWithRedirects(target, method, req.headers, body, jar);
+    result = await fetchWithRedirects(target, method, req.headers, body, jar);
     const upstream = result.response;
     const contentType = upstream.headers.get("content-type") || "application/octet-stream";
     const headersToSet = { "Cache-Control": "no-store", "Content-Type": contentType };
     const disposition = upstream.headers.get("content-disposition");
     if (disposition) headersToSet["Content-Disposition"] = disposition;
 
-    let data = Buffer.from(await upstream.arrayBuffer());
-    if (data.length > MAX_RESPONSE_BYTES) return res.status(413).send("The destination response is too large for this preview.");
+    let data = await readLimitedBody(upstream.body, MAX_RESPONSE_BYTES);
     if (isHtml(contentType)) {
       data = Buffer.from(rewriteHtml(data.toString("utf8"), result.finalUrl));
       headersToSet["Content-Type"] = "text/html; charset=utf-8";
@@ -327,11 +350,16 @@ async function handleProxy(req, res, kind) {
   } catch (error) {
     const message = error?.message || "Proxy request failed.";
     const status = /blocked|valid URL|hostname|ports|protocol|credentials|too many redirects|redirect limit/i.test(message) ? 400 : 502;
-    res.status(status).type("text/plain").send("Zaluea could not load this page: " + message);
+    if (!res.headersSent) res.status(status).type("text/plain").send("Zaluea could not load this page: " + message);
+  } finally {
+    if (result?.dispatcher) {
+      try { await result.dispatcher.close(); } catch {}
+    }
   }
 }
 
 app.use("/submit", express.raw({ type: () => true, limit: MAX_REQUEST_BYTES }));
+app.use("/resource", express.raw({ type: () => true, limit: MAX_REQUEST_BYTES }));
 app.use("/login", express.raw({ type: () => true, limit: "16kb" }));
 
 app.get("/", (_req, res) => res.sendFile(path.join(SITE_DIR, "index.html")));
