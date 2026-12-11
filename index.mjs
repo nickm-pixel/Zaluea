@@ -249,7 +249,7 @@ function buildClientBridge(baseUrl) {
     "(function(){",
     "const BASE=" + serializedBase + ";",
     "const special=/^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i;",
-    "function urlOf(value){try{const raw=value instanceof Request?value.url:String(value);if(!raw||special.test(raw)||raw.startsWith('/view/')||raw.startsWith('/resource/')||raw.startsWith('/submit/'))return null;const u=new URL(raw,BASE);if(u.origin===location.origin){if(/^\/(?:view|resource|submit)\//.test(u.pathname))return null;const base=new URL(BASE);u.protocol=base.protocol;u.host=base.host;}return ['http:','https:'].includes(u.protocol)?u.href:null;}catch(e){return null;}}",
+    "function urlOf(value){try{const raw=value instanceof Request?value.url:String(value);if(!raw||special.test(raw)||raw.startsWith('/view/')||raw.startsWith('/resource/')||raw.startsWith('/submit/'))return null;const u=new URL(raw,BASE);if(u.origin===location.origin&&(u.pathname.startsWith('/view/')||u.pathname.startsWith('/resource/')||u.pathname.startsWith('/submit/')))return null;if(u.origin===location.origin){const base=new URL(BASE);u.protocol=base.protocol;u.host=base.host;}return ['http:','https:'].includes(u.protocol)?u.href:null;}catch(e){return null;}}"
     "function token(url){return btoa(unescape(encodeURIComponent(url))).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/g,'');}",
     "function route(value,kind){const u=urlOf(value);return u?('/'+kind+'/'+token(u)):value;}",
     "const nativeFetch=window.fetch.bind(window);",
