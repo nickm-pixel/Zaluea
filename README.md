@@ -67,7 +67,8 @@ Use the local URL printed by the CLI. The CLI starts the local Base44 backend an
 ### Deploy
 
 ```bash
-npx base44 deploy --build -y
+npm run build
+npx base44 deploy -y
 ```
 
 The Base44 CLI builds the Vite site with the linked app ID injected, then deploys the frontend and backend function.
