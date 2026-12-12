@@ -113,12 +113,9 @@ export default async function (req) {
 
   try {
     const base44 = createClientFromRequest(req);
-    let user;
-    try {
-      user = await base44.auth.me();
-    } catch {
-      user = null;
-    }
+    const user = await base44.auth.me().catch((error) =>
+      error.status === 401 ? null : Promise.reject(error)
+    );
     if (!user?.email) {
       return json({ error: "Sign in to your Base44 app first." }, 401);
     }
