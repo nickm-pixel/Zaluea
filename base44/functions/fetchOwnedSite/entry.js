@@ -5,15 +5,15 @@ const MAX_REQUEST_CHARS = 4096;
 const MAX_RESPONSE_BYTES = 1_500_000;
 const MAX_REDIRECTS = 3;
 const REQUEST_TIMEOUT_MS = 12_000;
-const ALLOWED_CONTENT_TYPES = [
+const ALLOWED_CONTENT_TYPES = new Set([
   "text/html",
   "application/xhtml+xml",
   "text/plain",
   "text/css",
   "application/json"
-];
+]);
 
-function json(data: unknown, status = 200): Response {
+function json(data, status = 200) {
   return Response.json(data, {
     status,
     headers: {
@@ -23,7 +23,7 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-function getAllowedHosts(): Set<string> {
+function getAllowedHosts() {
   const raw = String(secrets.get("ALLOWED_HOSTS") ?? "");
   return new Set(
     raw.split(",")
@@ -32,26 +32,26 @@ function getAllowedHosts(): Set<string> {
   );
 }
 
-function isIpLiteral(host: string): boolean {
+function isIpLiteral(host) {
   return host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
 }
 
-function validateTarget(input: string, allowedHosts: Set<string>): URL {
-  let url: URL;
+function validateTarget(input, allowedHosts) {
+  let url;
   try {
     url = new URL(input);
   } catch {
     throw new Error("Enter a valid full web address.");
   }
 
-  if (url.protocol !== "https:" && url.protocol !== "http:") {
-    throw new Error("Only HTTP and HTTPS addresses are supported.");
+  if (url.protocol !== "https:") {
+    throw new Error("Only HTTPS addresses are supported.");
   }
   if (url.username || url.password) {
     throw new Error("Addresses containing embedded credentials are not allowed.");
   }
-  if (url.port && url.port !== "80" && url.port !== "443") {
-    throw new Error("Only standard web ports are supported.");
+  if (url.port && url.port !== "443") {
+    throw new Error("Only the standard HTTPS port is supported.");
   }
 
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
@@ -62,23 +62,24 @@ function validateTarget(input: string, allowedHosts: Set<string>): URL {
     host.endsWith(".localhost") ||
     host.endsWith(".local") ||
     host.endsWith(".internal") ||
-    host.endsWith(".test")
+    host.endsWith(".test") ||
+    host.endsWith(".home.arpa")
   ) {
     throw new Error("Local, private, and IP-address destinations are blocked.");
   }
 
   if (!allowedHosts.has(host)) {
-    throw new Error("That hostname is not on this app's allowlist.");
+    throw new Error("That exact hostname is not on this app's allowlist.");
   }
 
   url.hash = "";
   return url;
 }
 
-async function readLimitedText(response: Response): Promise<string> {
+async function readLimitedText(response) {
   if (!response.body) return "";
   const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
+  const chunks = [];
   let total = 0;
 
   try {
@@ -105,14 +106,14 @@ async function readLimitedText(response: Response): Promise<string> {
   return new TextDecoder("utf-8", { fatal: false }).decode(output);
 }
 
-export default async function (req: Request): Promise<Response> {
+export default async function (req) {
   if (req.method !== "POST") {
     return json({ error: "Use POST for this endpoint." }, 405);
   }
 
   try {
     const base44 = createClientFromRequest(req);
-    let user: { email?: string } | null = null;
+    let user;
     try {
       user = await base44.auth.me();
     } catch {
@@ -129,7 +130,7 @@ export default async function (req: Request): Promise<Response> {
 
     const allowedHosts = getAllowedHosts();
     if (allowedHosts.size === 0) {
-      return json({ error: "No allowed hostnames are configured yet. Set ALLOWED_HOSTS in Base44 app secrets." }, 503);
+      return json({ error: "No allowed hostnames are configured. Set ALLOWED_HOSTS in Base44 secrets." }, 503);
     }
 
     const rawBody = await req.text();
@@ -137,20 +138,25 @@ export default async function (req: Request): Promise<Response> {
       return json({ error: "Request is too large." }, 413);
     }
 
-    let payload: { url?: unknown };
+    let payload;
     try {
       payload = JSON.parse(rawBody);
     } catch {
       return json({ error: "Request body must be valid JSON." }, 400);
     }
 
-    if (typeof payload.url !== "string" || payload.url.length > 2048) {
+    if (typeof payload?.url !== "string" || payload.url.length > 2048) {
       return json({ error: "Provide a web address up to 2048 characters long." }, 400);
     }
 
-    let target = validateTarget(payload.url, allowedHosts);
-    let upstream: Response | null = null;
+    let target;
+    try {
+      target = validateTarget(payload.url, allowedHosts);
+    } catch (error) {
+      return json({ error: error.message }, 400);
+    }
 
+    let upstream = null;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       upstream = await fetch(target, {
         method: "GET",
@@ -168,11 +174,17 @@ export default async function (req: Request): Promise<Response> {
       if (!location) break;
 
       if (hop === MAX_REDIRECTS) {
+        await upstream.body?.cancel();
         return json({ error: "The site redirected too many times." }, 502);
       }
 
       const nextUrl = new URL(location, target);
-      target = validateTarget(nextUrl.href, allowedHosts);
+      try {
+        target = validateTarget(nextUrl.href, allowedHosts);
+      } catch {
+        await upstream.body?.cancel();
+        return json({ error: "The redirect points to a hostname that is not allowlisted." }, 403);
+      }
       await upstream.body?.cancel();
     }
 
@@ -185,7 +197,7 @@ export default async function (req: Request): Promise<Response> {
       .trim()
       .toLowerCase();
 
-    if (!ALLOWED_CONTENT_TYPES.includes(contentType)) {
+    if (!ALLOWED_CONTENT_TYPES.has(contentType)) {
       await upstream.body?.cancel();
       return json({
         error: "This preview only supports HTML, plain text, CSS, and JSON responses.",
@@ -202,11 +214,7 @@ export default async function (req: Request): Promise<Response> {
       content
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "The request failed.";
-    const status = message.includes("allowlist") ? 403 :
-      message.includes("valid full web address") || message.includes("Only HTTP") ||
-      message.includes("credentials") || message.includes("ports") || message.includes("Local, private")
-        ? 400 : 502;
-    return json({ error: message }, status);
+    console.error("fetchOwnedSite failed:", error);
+    return json({ error: "The preview request failed. Check the hostname and try again." }, 502);
   }
 }

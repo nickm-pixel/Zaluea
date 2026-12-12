@@ -1,11 +1,11 @@
 {
   "name": "Zaluea",
-  "description": "Private, allowlisted website preview for domains you own or administer.",
+  "description": "Private, read-only preview for exact hostnames you own or administer.",
   "visibility": "private",
   "site": {
     "installCommand": "npm install",
     "buildCommand": "npm run build",
     "serveCommand": "npm run dev",
-    "outputDirectory": "dist"
+    "outputDirectory": "./dist"
   }
 }

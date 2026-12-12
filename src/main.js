@@ -1,5 +1,5 @@
 import "./style.css";
-import { base44 } from "./base44Client.js";
+import { base44 } from "./api/base44Client.js";
 
 const root = document.querySelector("#app");
 
@@ -155,7 +155,7 @@ document.querySelector("#target-form").addEventListener("submit", async (event) 
   if (!url) return;
 
   try {
-    const response = await base44.functions.invoke("fetch-owned-site", { url });
+    const response = await base44.functions.invoke("fetchOwnedSite", { url });
     const result = response.data;
     resultMeta.textContent = `${result.status} · ${result.contentType} · ${result.url}`;
     resultMeta.hidden = false;
