@@ -1,48 +1,84 @@
 # Zaluea
 
-Zaluea is a self-hosted, single-owner web viewer with an experimental custom server-side fetch-and-rewrite proxy. The `custom-proxy` branch replaces the original Ultraviolet/Bare Server request path with a Node.js implementation.
+This repository has two separate deployment approaches:
 
-## Run locally
+- **`custom-proxy`** — the original experimental Node.js/Express fetch-and-rewrite proxy. It runs as a long-lived Node server.
+- **`base44-deploy`** — a separate Base44 edition. It uses Base44 authentication and a Deno serverless function. It is a private, read-only preview tool for domains you own or administer; it is not a full replacement for the interactive Node proxy.
 
-Requires a current Node.js LTS release.
+The two branches are intentionally separate. The Base44 adaptation does not change `main` or `custom-proxy`.
+
+## Base44 edition
+
+### What it does
+
+- Uses a Base44 account login.
+- Restricts access to one owner email configured in Base44 secrets.
+- Fetches only exact hostnames listed in the `ALLOWED_HOSTS` secret.
+- Checks every redirect against the same hostname allowlist.
+- Supports HTML, plain text, CSS, and JSON preview responses up to 1.5 MB.
+- Displays a sanitized, read-only preview. Scripts, forms, links, images, embeds, and external resources are removed before display.
+
+### What it does not do
+
+- It does not provide an unrestricted web proxy or general web search.
+- It does not preserve login sessions for third-party sites.
+- It cannot submit forms or log in to websites.
+- It does not run the Node.js Express server. Base44 functions are serverless Deno handlers, not a long-running Express process.
+
+### Create and link the Base44 app
+
+Requires Node.js 20.19 or newer and an account that can create a Base44 app.
+
+From the repository root on the `base44-deploy` branch:
 
 ```bash
 npm install
-export PROXY_PASSWORD='replace-this-with-a-long-random-password'
-npm start
+npx base44 login
+npx base44 link --create --name zaluea-base44
 ```
 
-Open http://127.0.0.1:8080.
+If the CLI reports that a project is already linked, do not create another one; use the linked app.
 
-For local HTTP testing only, you may set `COOKIE_SECURE=0`. For an actual deployment, put the app behind HTTPS, keep secure cookies enabled, bind only to the necessary interface, and do not expose it as an unauthenticated public proxy.
+### Configure app secrets
 
-## Implemented in this branch
+In the Base44 dashboard's app secrets, set:
 
-- Password-protected homepage.
-- Server-side HTTP/HTTPS page retrieval.
-- HTML navigation, forms, redirects, images, stylesheets, scripts, iframes, object embeds, SVG references, and CSS URL rewriting.
-- A small page-side bridge for rewriting dynamically requested URLs from `fetch`, `XMLHttpRequest`, and inserted resource elements. Its DOM observer only writes changed attributes and avoids repeatedly rescanning nested inserted trees.
-- Text searches sent to DuckDuckGo's lightweight HTML results page.
-- Server-side cookie jars held per signed-in session.
-- Redirect limit, response/request size bounds, standard-port restriction, public-IP checks and DNS pinning intended to reduce SSRF risk.
-- Existing locally hosted games.
+- `OWNER_EMAIL` — the exact email address of the Base44 account that is allowed to use the preview.
+- `ALLOWED_HOSTS` — a comma-separated list of exact hostnames you own or administer, for example `example.com,www.example.com`.
 
-## Limitations
+Do not include a scheme, path, wildcard, or port in the host list. Add each subdomain you need separately. Only put domains you control in this list.
 
-This is an experimental personal project, not a production-grade general-purpose proxy. It does not fully rewrite arbitrary JavaScript APIs, dynamic imports, WebSockets, service workers, complex single-page applications, navigation through every JavaScript API, or every authentication flow. Some websites will not work. This first version buffers responses and is not suitable for large downloads or streaming video.
+### Deploy
 
-The server terminates the browser-to-proxy connection and fetches the destination itself. Therefore, the server can technically see proxied page contents and submitted form data. It does not intentionally log form bodies or upstream cookies, but the server operator still has technical access to data in memory. In addition, proxied pages currently execute on the same origin as the Zaluea viewer; scripts from a proxied page may inspect form fields (including passwords) and interact with same-origin viewer routes. This makes the MVP unsuitable for sensitive account logins until a separate, isolated viewer origin is implemented and tested.
+```bash
+npx base44 deploy --build -y
+```
 
-## Security
+The Base44 CLI injects the app ID during its build. Do not substitute a plain `npm run build` for the deployment build.
 
-- Only HTTP/HTTPS on ports 80 and 443 are accepted.
-- Localhost, private and non-public destination addresses are rejected after DNS resolution; the chosen DNS result is pinned for the outgoing request.
-- This does not eliminate every possible deployment risk. Keep it private, monitor use, and do not operate an unauthenticated open proxy.
-- Upstream cookies are stored in memory per signed-in session and disappear when the server restarts.
-- Use HTTPS in deployment. The proxy password and proxied credentials must never be sent over plain HTTP on an untrusted network.
+### Local development
 
-## Main files
+After linking the app:
 
-- `index.mjs`: Express server and proxy engine.
-- `Site/index.html`, `Site/index.js`, `Site/index.css`: homepage and URL form.
-- `Site/games.html`, `Site/games.js`, `Site/games/`: locally hosted games.
+```bash
+npx base44 dev
+```
+
+Use the URL printed by the CLI. The CLI runs the local Base44 backend and Vite frontend together.
+
+## Original Node.js edition
+
+The `custom-proxy` branch contains the original Node.js implementation. Its local setup is:
+
+```bash
+npm install
+PROXY_PASSWORD='use-a-long-unique-password' npm start
+```
+
+For local HTTP testing only, set `COOKIE_SECURE=0`. For deployment, keep secure cookies enabled and use HTTPS.
+
+## Security notes
+
+The original Node.js edition and the Base44 edition have different security and runtime models. The Node.js edition terminates the browser connection and can technically see submitted form data; proxied sites also share the viewer's origin in that experimental implementation. Do not enter sensitive passwords into it.
+
+The Base44 edition intentionally avoids those features. It requires an owner allowlist and renders fetched content in a sandboxed preview after removing active content. Use only domains you own or administer. It is an experimental development tool, not a production security scanner.
