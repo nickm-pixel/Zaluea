@@ -71,7 +71,7 @@ npm run build
 npx base44 deploy -y
 ```
 
-The Base44 CLI builds the Vite site with the linked app ID injected, then deploys the frontend and backend function.
+Build the Vite frontend first; the Base44 CLI then uploads the `dist` output and deploys the backend function.
 
 ## Original Node.js edition
 
